@@ -99,7 +99,7 @@ TOKEN SERVICELIST
 
 The `TOKEN SERVICELIST` subcommand provides a list of all recognized service keys as well as their corresponding URLs. The description parameter provides some sort of description about the service. This command provides the main discoverability mechanism for which services are defined on the network, avoiding the need for per-service ISUPPORT tokens or informational capabilities.
 
-When receiving the `TOKEN SERVICELIST` command or providing an automatic service listing during a registration burst, the server MUST reply with a list of zero or more services inside of a `draft/authtoken` batch. The service parameter in the `BATCH` message MUST be set to asterisk (`*`). If no services are defined, the server MUST reply with a `NOTE TOKEN NO_SERVICES` message.
+When receiving the `TOKEN SERVICELIST` command or providing an automatic service listing during a registration burst, the server MUST reply with a list of one or more services inside of a `draft/authtoken` batch. The service parameter in the `BATCH` message MUST be set to asterisk (`*`). If no services are defined, the server MUST instead reply with a `NOTE TOKEN NO_SERVICES` message.
 
 Each service is a `TOKEN` message with the following syntax:
 
@@ -109,7 +109,9 @@ TOKEN SERVICE <service> <url> :<description>
 
 The description parameter is a textual description of the service as defined by the server's operators.
 
-*[[Begin non-normative example--*
+#### Examples
+
+*This section is non-normative.*
 
 A user sends `TOKEN SERVICELIST` to list all services and receives the following output. One line is for the draft FILEHOST service and the other is for a user-defined QDB service under the vendor "example.com" namespace.
 
@@ -125,8 +127,6 @@ A user sends `TOKEN SERVICELIST` on a network where no services are configured. 
 ```
 NOTE TOKEN NO_SERVICES :No services are defined for this network.
 ```
-
-*--End non-normative example]]*
 
 ### GENERATE subcommand
 
@@ -150,7 +150,9 @@ Clients MUST NOT assume that the returned token has any particular format. Clien
 
 If the server refuses to generate a token for any reason, it MUST send a `FAIL` message to the client indicating the reason a token could not be generated; see the standard replies section below for a list of potential responses. The command in the message is `TOKEN`.
 
-*[[Begin non-normative example--*
+#### Examples
+
+*This section is non-normative.*
 
 Simple example when a client sends `TOKEN GENERATE FILEHOST #chat`:
 
@@ -172,8 +174,6 @@ BATCH +12345 draft/authtoken FILEHOST
 @batch=12345 TOKEN GENERATE * :3vjB2dpyD2gHyXcE0JJg
 BATCH -12345
 ```
-
-*--End non-normative example]]*
 
 ### VALIDATE subcommand (unbatched)
 
@@ -197,7 +197,9 @@ TOKEN CLAIM <key> :<value>
 
 The key is a claim key (see below) and the value is the value of that claim. If a claim key is repeated across multiple lines, clients MUST concatenate all values for a given key together without any separators and treat the combined result as the true value for the key.
 
-*[[Begin non-normative example--*
+#### Examples
+
+*This section is non-normative.*
 
 Response to the client sending a single `TOKEN VALIDATE` command. The server produces a leading space in the second line of the member_of claim because the client must concatenate the lines together with no separators.
 
@@ -210,7 +212,23 @@ BATCH +12345 draft/authtoken FILEHOST
 @batch=12345 TOKEN CLAIM account :moonmoon
 @batch=12345 TOKEN CLAIM member_of :#chat #help #channel1 #channel2 #channel3
 @batch=12345 TOKEN CLAIM member_of : #channel4 #channel5
-@batch=12345 TOKEN CLAIM operator_of :#chat #chat-ops
+@batch=12345 TOKEN CLAIM operator_of :@#chat %#help
+@batch=12345 TOKEN CLAIM scope :#chat
+BATCH -12345
+```
+
+A different server implementation receives the same command, but produces a space after each element, including a trailing space represented by `<SP>`.
+
+```
+Client:
+TOKEN VALIDATE FILEHOST 54a333f6e0c218382ab5f64c1135f07798d0255e87115c451ba67cc440f5ea84
+
+Server:
+BATCH +12345 draft/authtoken FILEHOST
+@batch=12345 TOKEN CLAIM account :moonmoon
+@batch=12345 TOKEN CLAIM member_of :#chat #help #channel1 #channel2 #channel3<SP>
+@batch=12345 TOKEN CLAIM member_of :#channel4 #channel5<SP>
+@batch=12345 TOKEN CLAIM operator_of :@#chat %#help<SP>
 @batch=12345 TOKEN CLAIM scope :#chat
 BATCH -12345
 ```
@@ -232,6 +250,10 @@ If the server does not support client-initiated `draft/authtoken` batches (i.e. 
 
 Otherwise, the reply to a batched `TOKEN VALIDATE` command is equivalent to that of a non-batched `TOKEN VALIDATE` command, and all of the other considerations of non-batched `TOKEN VALIDATE` commands apply to batched ones as well, such as servers validating the service parameter and potentially requiring some level of authentication before accepting the command.
 
+#### Examples
+
+*This section is non-normative.*
+
 Example of a client sending a multiline token.
 
 ```
@@ -248,8 +270,6 @@ BATCH +a draft/authtoken FILEHOST
 BATCH -a
 ```
 
-*--End non-normative example]]*
-
 ## Service keys
 
 Service keys are specified by IRCv3 extensions; vendor-specific types MUST be prefixed the same way as how vendor-specific capabilities are prefixed. Custom user-defined services provided by networks SHOULD NOT use unprefixed names for their service keys. See [capability negotiation][] for the exact details.
@@ -264,10 +284,10 @@ The full claim key MUST be treated as an opaque identifier.
 
 The following keys are defined:
 
-- `account`: The user's account name.
+- `account`: The user's account name or a literal asterisk (`*`) if they are not logged into an account.
 - `member_of`: A space-separated list of channels relevant to the external service this user is a member of.
 - `name`: The user's current nickname.
-- `operator_of`: A space-separated list of channels relevant to the external service this user has elevated privileges in.
+- `operator_of`: A space-separated list of channels relevant to the external service this user has elevated privileges in. Each channel is prepended with the highest prefix character the user has in that channel.
 - `role`: A space-separated list of service-defined role names this user belongs to.
 - `scope`: The scope (e.g. user or channel) that this token is valid for.
 
