@@ -168,13 +168,12 @@ The following [standard reply](../extensions/standard-replies.html) codes are us
 | `INVALID_TARGET`        | `<Target> :Invalid metadata target`            |
 | `INVALID_VALUE`         | `<Key> :Invalid value`                         |
 | `KEY_NO_PERMISSION`     | `<Target> <Key> :Permission denied`            |
-| `LIMIT_REACHED`         | `<Command> <Item> <Limit> :Limit reached`      |
+| `LIMIT_REACHED`         | `<Target> <Limit> :Metadata limit reached`     |
+| `TOO_MANY_SUBS`         | `<Key> <Limit> :Too many subscriptions`        |
 
 The trailing parameter containing the descriptive message MAY vary wildly between implementations and SHOULD contain a relevant description for the specific error encountered.
 
-The `<Command>` parameter of `INVALID_PARAMS` and `LIMIT_REACHED` is the subcommand specified by the client, or an asterisk (`*`) if no subcommand was provided or the subcommand is not valid as a middle parameter.
-
-The `<Item>` parameter of `LIMIT_REACHED` will be the target if the metadata limit for a particular target was reached while performing [`METADATA SET`](#metadata-set) or the key name unable to be subscribed to if the subscription limit was reached while performing [`METADATA SUB`](#metadata-sub).
+The `<Command>` parameter of `INVALID_PARAMS` is the subcommand specified by the client, or an asterisk (`*`) if no subcommand was provided or the subcommand is not valid as a middle parameter.
 
 ## Notifications
 
@@ -333,7 +332,7 @@ The server responds with one or more of the following responses:
 
 * `770 RPL_METADATASUBOK` for successful subscriptions or when the client is already subscribed to that key,
 * `WARN METADATA INVALID_KEY` for keys that contain invalid characters or are otherwise deemed as invalid by the server, or
-* `FAIL METADATA LIMIT_REACHED` if the client has reached the maximum allowable number of subscriptions. If the server sends this, it MUST stop processing any further keys. The `<Item>` parameter of the `FAIL METADATA LIMIT_REACHED` reply MUST be this first key that the client could not subscribe to (so the client knows all keys sent after that one were not processed).
+* `FAIL METADATA TOO_MANY_SUBS` if the client has reached the maximum allowable number of subscriptions. If the server sends this, it MUST stop processing any further keys. The `<Key>` parameter of the `FAIL METADATA TOO_MANY_SUBS` reply MUST be this first key that the client could not subscribe to (so the client knows all keys sent after that one were not processed).
 
 If the client does not have permission to view a given key, the server MAY send a `NOTE METADATA KEY_NO_PERMISSION` reply to the client. The subscription MUST still be successful and that key MUST appear in a `770 RPL_METADATASUBOK` reply. In this case, the `NOTE METADATA KEY_NO_PERMISSION` reply serves as a notice indicating that the client will not receive notifications about this key unless it gains the necessary (implementation-defined) privileges later.
 
@@ -348,7 +347,7 @@ The client is joined to #chan (sharing the channel with userA, userB, and userC)
     C: METADATA * SUB display-name status super-secret-key avatar
     S: :irc.example.com 770 modernclient display-name status super-secret-key
     S: :irc.example.com NOTE METADATA KEY_NO_PERMISSION SUB * super-secret-key :You do not have permission to view this key
-    S: :irc.example.com FAIL METADATA LIMIT_REACHED SUB avatar 3 :Cannot subscribe to "avatar" as you have reached the subscription limit
+    S: :irc.example.com FAIL METADATA TOO_MANY_SUBS avatar 3 :Cannot subscribe to "avatar" as you have reached the subscription limit
     S: :irc.example.com BATCH +d8amD metadata *
     S: @batch=d8amD :irc.example.com 761 modernclient #chan display-name :Cool Channel
     S: @batch=d8amD :irc.example.com 761 modernclient userA display-name :User A
@@ -381,9 +380,11 @@ If the client does not have permission to view a given subscribed key, the serve
 
 ### METADATA SYNC
 
-    METADATA <Target> SYNC
+    METADATA <Target> SYNC [<Since>]
 
 Clients use this subcommand to receive all subscribed metadata from the given target. If the target is a channel, it also synchronizes the metadata for all other users in that channel. If the target is an asterisk followed by uppercase "ALL" (`*ALL`), it synchronizes metadata for all visible targets.
+
+If the optional `<Since>` parameter is provided, it MUST be a timestamp in the format `YYYY-MM-DDThh:mm:ss.sssZ`, as in the [server-time](../extensions/server-time.html) extension. When provided, the server SHOULD only synchronize subscribed metadata from the given target that was modified on or after the provided timestamp, including `766 RPL_KEYNOTSET` numerics for metadata keys that were deleted from the target since the provided timestamp when possible.
 
 If the sync cannot be performed at this time (due to load or other implementation-defined details), the server responds with a `774 ERR_METADATASYNCLATER` indicating [postponed synchronization](#postponed-synchronization). If the sync can be performed, the server responds with a `metadata` batch containing zero or more of the following messages for each key the client is subscribed to:
 
@@ -443,7 +444,8 @@ Reference table of Standard Replies codes and the `METADATA` subcommands or any 
 | `INVALID_TARGET`        | FAIL | FAIL | FAIL      | FAIL  | FAIL | FAIL  | FAIL | FAIL |         |
 | `INVALID_VALUE`         |      |      | FAIL      |       |      |       |      |      |         |
 | `KEY_NO_PERMISSION`     | WARN | WARN | FAIL/WARN | WARN  | NOTE |       | NOTE | WARN |         |
-| `LIMIT_REACHED`         |      |      | FAIL      |       | FAIL |       |      |      |         |
+| `LIMIT_REACHED`         |      |      | FAIL      |       |      |       |      |      |         |
+| `TOO_MANY_SUBS`         |      |      |           |       | FAIL |       |      |      |         |
 
 ## Examples
 
@@ -461,7 +463,7 @@ All examples begin with the client not being subscribed to any keys.
 #### Setting metadata on self, but the limit has been reached
 
     C: METADATA * SET url :http://www.example.com
-    S: FAIL METADATA LIMIT_REACHED SET * 50 :Metadata limit reached
+    S: FAIL METADATA LIMIT_REACHED * 50 :Metadata limit reached
 
 #### Setting metadata on another user, without permission
 
@@ -612,7 +614,7 @@ The client first successfully subscribes to some keys and later it tries to subs
     S: :irc.example.com 770 modernclient website avatar foo bar baz
     S: :irc.example.com 774 modernclient *ALL 5 :Please run SYNC later
     C: METADATA * SUB email city
-    S: FAIL METADATA LIMIT_REACHED SUB email 5 :Too many subscriptions!
+    S: FAIL METADATA TOO_MANY_SUBS email 5 :Too many subscriptions!
     S: :irc.example.com 774 modernclient *ALL 5 :Please run SYNC later
     C: METADATA * SUBS
     S: :irc.example.com BATCH +c2LO6 metadata-subs
@@ -626,7 +628,7 @@ This is like the previous case, except when the second METADATA SUB happens the 
     C: METADATA * SUB website avatar foo
     S: :irc.example.com 770 modernclient website avatar foo
     C: METADATA * SUB email city country bar baz
-    S: FAIL METADATA LIMIT_REACHED SUB country 5 :Too many subscriptions!
+    S: FAIL METADATA TOO_MANY_SUBS country 5 :Too many subscriptions!
     S: :irc.example.com 770 modernclient email city
     S: :irc.example.com 774 modernclient *ALL 5 :Please run SYNC later
     C: METADATA * SUBS
@@ -643,7 +645,7 @@ The client, however, successfully subscribes to the `foo` key which was also in 
     S: :irc.example.com 770 modernclient avatar website
     S: :irc.example.com 774 modernclient *ALL 5 :Please run SYNC later
     C: METADATA * SUB foo website avatar
-    S: FAIL METADATA LIMIT_REACHED SUB website 3 :Too many subscriptions!
+    S: FAIL METADATA TOO_MANY_SUBS website 3 :Too many subscriptions!
     S: :irc.example.com 770 modernclient :foo
     S: :irc.example.com 774 modernclient *ALL 5 :Please run SYNC later
     C: METADATA * SUBS
@@ -871,14 +873,14 @@ This specification replaces an earlier deprecated `metadata-notify` specificatio
 * The `METADATA` server message was removed; `761 RPL_KEYVALUE` and `766 RPL_KEYNOTSET` are used in all cases to advertise key values or the lack thereof.
 * The `SUBCOMMAND_INVALID` standard reply code has been removed. The more generic `INVALID_PARAMS` code should be used in its place.
 * The `KEY_NOT_SET` standard reply code has been removed. With its removal, `METADATA SET` is fully idempotent with regards to its replies.
-* The `TOO_MANY_SUBS` standard reply code has been removed. The `LIMIT_REACHED` standard reply code should be used in its place.
-* The `LIMIT_REACHED` standard reply code gained a `<Command>` parameter to indicate which subcommand the limit is associated with.
+* The `LIMIT_REACHED` and `TOO_MANY_SUBS` standard reply codes have gained a new `<Limit>` parameter indicating the maximum number of metadata entries or subscriptions, respectively.
 * The `VALUE_INVALID` standard reply code has been renamed to `INVALID_VALUE` for better consistency between this specification and other specifications. It additionally now takes a `<Key>` parameter.
 * The `KEY_INVALID` standard reply code has been renamed to `INVALID_KEY` for better consistency between this specification and other specifications.
 * The `RATE_LIMITED` standard reply code was replaced with the `775 ERR_METADATARATELIMIT` numeric and is now specified for every subcommand.
 * The `INVALID_PARAMS` standard reply code has been added for all other errors with `METADATA` command parameters.
 * Standard reply codes have been adjusted to use `WARN` and `NOTE` when and where appropriate. `FAIL` is reserved for when the entire command cannot proceed due to an error. `WARN` is used when a portion of a command cannot proceed but other parts may still proceed. `NOTE` is used when a portion of a command is fully successful but needs ancillary data.
 * The `*ALL` target has been specified for `METADATA SYNC` to synchronize all visible targets.
+* `METADATA SYNC` gains an optional `<Since>` parameter, to only synchronize metadata for the target that has been modified on or after the provided timestamp.
 * Servers sending either a `metadata` batch or `774 ERR_METADATASYNCLATER` upon `JOIN`, `730 RPL_MONONLINE`, or when a client subscribes to a new key post-registration is no longer optional.
 * Clients removing either the metadata or batch CAPs from themselves are now automatically unsubscribed from all keys.
 * The `<RetryAfter>` parameter of `774 ERR_METADATASYNCLATER` and `775 ERR_METADATARATELIMIT` is no longer optional and must be a non-negative integer.
